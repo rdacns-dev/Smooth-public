@@ -77,7 +77,7 @@ pub fn draw(ui: &mut Ui) {
     ui.right(&time, head.cut_right(w), 30.0, 600, c.text);
     head.cut_right(10.0);
     ui.text(&greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
-    ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
+    ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, if st.today().is_weekend() { c.bad } else { c.dim });
 
     if h.calendar {
         calendar(ui, a.cut_top(calendar_height(st)));
@@ -335,7 +335,8 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
     let first = if st.month { smooth_core::date::Date::new(st.day.y, st.day.m, 1) } else { st.day }.week_start(monday);
     let names = a.cut_top(22.0).columns(7, 4.0);
     for (i, r) in names.into_iter().enumerate() {
-        ui.center(weekday_short(first.add(i as i64).weekday()).trim_end_matches('.'), r, 11.5, 400, c.faint);
+        let day = first.add(i as i64);
+        ui.center(weekday_short(day.weekday()).trim_end_matches('.'), r, 11.5, 400, if day.is_weekend() { c.bad } else { c.faint });
     }
     for week in 0..weeks(st) {
         for (i, r) in a.cut_top(40.0).inset(0.0, 1.0).columns(7, 4.0).into_iter().enumerate() {

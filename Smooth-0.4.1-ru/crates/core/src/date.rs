@@ -41,6 +41,9 @@ impl Date {
     pub fn weekday(&self) -> usize {
         (self.days() + 3).rem_euclid(7) as usize
     }
+    pub fn is_weekend(&self) -> bool {
+        self.weekday() >= 5
+    }
     pub fn month_len(&self) -> u8 {
         match self.m {
             2 => 28 + ((self.y % 4 == 0 && self.y % 100 != 0) || self.y % 400 == 0) as u8,

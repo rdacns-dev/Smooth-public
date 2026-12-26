@@ -39,6 +39,7 @@ pub struct Sound {
 pub enum Cmd {
     Refresh,
     Volume(f32),
+    PreviewVolume,
     /// Change by hundredths.
     Step(i32),
     ToggleMute,
@@ -181,6 +182,9 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     Cmd::Volume(x) => {
                         let _ = v.SetMasterVolumeLevelScalar(x.clamp(0.0, 1.0), std::ptr::null());
                         let _ = v.SetMute(*x <= 0.001, std::ptr::null());
+                    }
+                    Cmd::PreviewVolume => {
+                        let _ = PlaySoundW(w!("SystemDefault"), None, SND_ALIAS | SND_ASYNC | SND_NODEFAULT | SND_SYSTEM);
                     }
                     Cmd::Step(n) => {
                         let now = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);

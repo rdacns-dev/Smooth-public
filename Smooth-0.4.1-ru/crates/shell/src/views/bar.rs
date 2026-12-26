@@ -183,17 +183,26 @@ fn gauge(f: &mut Flow, v: f32, glyph: char) {
     });
 }
 
-pub fn sky_glyph(s: Sky, day: bool) -> &'static str {
-    match s {
+pub fn draw_sky(ui: &Ui, area: Rect, s: Sky, day: bool, size: f32) {
+    let glyph = match s {
         Sky::Clear if day => "☀️",
         Sky::Clear => "🌙",
         Sky::Partly if day => "⛅",
         Sky::Partly | Sky::Cloudy => "☁️",
-        Sky::Fog => "🌫️",
+        Sky::Fog => {
+            // The Windows fog emoji has an opaque square background.
+            let icon = area.center(size, size);
+            let stroke = (size * 0.11).max(1.5);
+            for (x, y, width) in [(0.08, 0.22, 0.76), (0.20, 0.45, 0.78), (0.04, 0.68, 0.68)] {
+                ui.p.fill(rect(icon.x + x * size, icon.y + y * size, width * size, stroke), stroke / 2.0, ui.c.text);
+            }
+            return;
+        }
         Sky::Rain => "🌧️",
         Sky::Snow => "🌨️",
         Sky::Storm => "⛈️",
-    }
+    };
+    ui.center(glyph, area, size, 400, ui.c.text);
 }
 pub fn degrees(st: &State, t: f32) -> String {
     let t = if st.cfg.weather.units == smooth_core::config::Units::Fahrenheit { t * 1.8 + 32.0 } else { t };
@@ -251,7 +260,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             };
             if let Some(w) = &st.weather {
                 chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
-                    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
+                    f.add(18.0, |ui, r| draw_sky(ui, r, w.sky, w.day, 14.0));
                     f.gap(5.0);
                     f.text(&degrees(st, w.temp), 13.0, 600, c.text);
                 });
@@ -280,7 +289,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             });
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
+                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, if day.is_weekend() { c.bad } else { c.dim });
                 f.gap(7.0);
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
             });
