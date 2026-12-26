@@ -123,6 +123,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Player)),
+            Pill::Idle => (tr("Music").to_string(), Act::Toggle(What::Player)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Memory => w("Memory"),
@@ -543,11 +544,9 @@ fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
         Pill::Idle => {
-            f.gap(18.0);
-            f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
-            f.gap(9.0);
-            f.text(&greeting(st), 13.5, 600, c.text);
-            f.gap(20.0);
+            f.gap(10.0);
+            f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
+            f.gap(10.0);
         }
         Pill::Agents => {
             let list = st.busy_agents();
@@ -766,3 +765,4 @@ mod tests {
         assert_eq!(super::spaced("AB-12-CD"), "AB-12-CD");
     }
 }
+
