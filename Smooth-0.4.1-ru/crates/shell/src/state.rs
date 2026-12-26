@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 pub enum What {
     Island(Island),
     Home,
+    Player,
     Start,
     Code,
     /// What was copied, to choose from.
@@ -481,7 +482,7 @@ impl State {
             wallpapers: vec![],
             recent: vec![],
             timer: None,
-            tab: Tab::Stash,
+            tab: Tab::Todo,
             day: Date::of(now),
             month: false,
             drafts: Default::default(),
@@ -566,13 +567,13 @@ impl State {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer
-        } else if self.track.as_ref().is_some_and(|t| t.playing) {
+        } else if self.cfg.home.media && self.track.as_ref().is_some_and(|t| t.playing) {
             Pill::Media
         } else if let Some(i) = self.next_event() {
             Pill::Next(i)
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
-        } else if self.track.is_some() {
+        } else if self.cfg.home.media && self.track.is_some() {
             Pill::Media
         } else {
             Pill::Idle

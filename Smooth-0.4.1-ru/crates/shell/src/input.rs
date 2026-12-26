@@ -1090,9 +1090,8 @@ impl App {
                 let (x, y) = self.screens[n].point(x, y);
                 let on_pill = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Pill), _)));
                 if on_pill && self.shown.panel.is_none() && self.st.cfg.home.stash {
-                    (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
                     if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
-                        self.open_soft(What::Home, m, r);
+                        self.open_soft(What::Clips, m, r);
                     }
                 }
                 self.cancel(Tick::Unhover);
