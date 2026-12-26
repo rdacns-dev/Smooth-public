@@ -1,0 +1,20 @@
+[general]
+language = "ru"
+updates = false
+replace_taskbar = true
+win_key = true
+week_starts_monday = true
+
+[look]
+accent = "#f472b6"
+glass = "live"
+tint = 0.62
+
+[bar]
+edge = "bottom"
+order = ["cpu", "memory", "network", "pill", "apps", "status", "devices", "ai"]
+all_screens = true
+hide = "never"
+reserve_space = true
+magnify = true
+labels = true
