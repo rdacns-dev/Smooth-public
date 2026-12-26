@@ -421,17 +421,32 @@ fn codex() -> Option<Plan> {
         v
     };
     let days = newest(&root).into_iter().take(2).flat_map(|y| newest(&y).into_iter().take(2)).flat_map(|m| newest(&m).into_iter().take(4));
-    let mut files: Vec<_> = days.take(6).flat_map(|d| newest(&d)).filter_map(|f| Some((age(&f)?, f))).collect();
-    files.sort_by_key(|f| std::cmp::Reverse(f.0));
-    files.iter().take(5).find_map(|(at, f)| {
-        // The limits are repeated all the time, so the end of the file is enough.
-        let mut f = std::fs::File::open(f).ok()?;
-        let len = f.metadata().ok()?.len();
-        f.seek(SeekFrom::Start(len.saturating_sub(512 << 10))).ok()?;
-        let mut b = vec![];
-        f.read_to_end(&mut b).ok()?;
-        usage::codex(&String::from_utf8_lossy(&b), *at)
-    })
+    // An open rollout can grow without its Windows modification time changing.
+    // Compare timestamps from the quota events, and reread only changed tails.
+    type Entries = std::collections::HashMap<PathBuf, (u64, std::time::SystemTime, Option<Plan>)>;
+    static CACHE: std::sync::LazyLock<Mutex<Entries>> = std::sync::LazyLock::new(Default::default);
+    let mut cache = CACHE.lock().ok()?;
+    let mut recent = Entries::new();
+    for path in days.take(6).flat_map(|d| newest(&d)).filter(|p| p.extension().is_some_and(|e| e == "jsonl")) {
+        let Ok(meta) = path.metadata() else { continue };
+        let Ok(modified) = meta.modified() else { continue };
+        let len = meta.len();
+        let previous = cache.remove(&path);
+        let plan = if previous.as_ref().is_some_and(|e| (e.0, e.1) == (len, modified)) {
+            previous.and_then(|e| e.2)
+        } else {
+            let Ok(mut file) = std::fs::File::open(&path) else { continue };
+            if file.seek(SeekFrom::Start(len.saturating_sub(512 << 10))).is_err() { continue; }
+            let mut tail = Vec::new();
+            if file.read_to_end(&mut tail).is_err() { continue; }
+            let fallback = modified.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
+            usage::codex(&String::from_utf8_lossy(&tail), fallback)
+                .or_else(|| previous.filter(|e| e.0 < len).and_then(|e| e.2))
+        };
+        recent.insert(path, (len, modified, plan));
+    }
+    *cache = recent;
+    cache.values().filter_map(|e| e.2.as_ref()).max_by_key(|p| p.seen).cloned()
 }
 
 /// `screens`: the ones that need a blurred picture, as id, x, y, width, height.

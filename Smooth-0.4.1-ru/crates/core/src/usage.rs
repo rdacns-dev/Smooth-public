@@ -163,6 +163,10 @@ pub fn codex(jsonl: &str, seen: i64) -> Option<Plan> {
     jsonl.lines().rev().filter(|l| l.contains("rate_limits")).find_map(|l| {
         let v: Value = serde_json::from_str(l).ok()?;
         let limits = v.pointer("/payload/rate_limits").or_else(|| v.get("rate_limits"))?;
+        if limits.get("limit_id").and_then(Value::as_str).is_some_and(|id| id != "codex") {
+            return None;
+        }
+        let seen = v.get("timestamp").and_then(moment).unwrap_or(seen);
         let mut windows = vec![];
         for k in ["primary", "secondary"] {
             let Some(w) = limits.get(k).filter(|w| w.is_object()) else { continue };
