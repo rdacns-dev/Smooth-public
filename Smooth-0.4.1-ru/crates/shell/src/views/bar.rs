@@ -292,7 +292,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                                 ui.p.fill(rect(body.x + 2.0, body.y + 2.0, fill_width, 7.0), 0.5, c.good);
                             }
                             ui.p.fill(rect(body.x + body.w, r.cy() - 2.0, 2.0, 4.0), 0.8, c.good);
-                            ui.p.icon(g::BOLT, body, 9.0, c.text);
+                            ui.p.icon(g::BOLT, body, 6.5, c.text);
                         });
                     } else {
                         f.icon(battery_glyph(b), 17.0, if b.percent <= 10 { c.bad } else { c.text });
