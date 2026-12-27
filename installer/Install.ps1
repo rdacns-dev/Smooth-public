@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $program = Join-Path $env:LOCALAPPDATA 'Programs\Smooth'
 $data = Join-Path $env:LOCALAPPDATA 'Smooth'
 $source = Join-Path $PSScriptRoot 'program'
@@ -9,6 +9,7 @@ $files = @(
     'ajazz_power_control\SmoothAjazzBatteryTray.exe', 'ajazz_power_control\config.ini',
     'Razer-Barracuda-X-Power-Comtrol\SmoothRazerBarracudaTray.exe', 'Razer-Barracuda-X-Power-Comtrol\config.ini'
 )
+Write-Host 'Проверяю файлы и настройки Smooth...'
 foreach ($file in $files) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $file) -PathType Leaf)) {
         throw "Missing $file. Extract the entire ZIP and run Install.cmd again."
@@ -21,9 +22,10 @@ if (-not ('SmoothInstallerWindows' -as [type])) { Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class SmoothInstallerWindows {
-    [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)] public static extern IntPtr FindWindowW(string cls, string name);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true, SetLastError=true)] private static extern IntPtr FindWindowW(string cls, string name);
+    public static IntPtr FindByClass(string cls) { return FindWindowW(cls, null); }
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-    [DllImport("user32.dll", SetLastError=true)] public static extern IntPtr SendMessageTimeoutW(IntPtr h, uint msg, IntPtr wp, IntPtr lp, uint flags, uint timeout, out IntPtr result);
+    [DllImport("user32.dll", ExactSpelling=true, SetLastError=true)] public static extern IntPtr SendMessageTimeoutW(IntPtr h, uint msg, IntPtr wp, IntPtr lp, uint flags, uint timeout, out IntPtr result);
 }
 '@
 }
@@ -46,7 +48,7 @@ function Stop-InstalledSmooth {
         @{ Class='SmoothRazerBarracudaTrayWindow'; Path=(Join-Path $program 'Razer-Barracuda-X-Power-Comtrol\SmoothRazerBarracudaTray.exe') }
     )
     foreach ($widget in $widgets) {
-        $h = [SmoothInstallerWindows]::FindWindowW($widget.Class, $null)
+        $h = [SmoothInstallerWindows]::FindByClass($widget.Class)
         if ($h -eq [IntPtr]::Zero) { continue }
         [uint32]$owner = 0
         $null = [SmoothInstallerWindows]::GetWindowThreadProcessId($h, [ref]$owner)
@@ -63,18 +65,21 @@ function Stop-InstalledSmooth {
     throw 'Smooth or its battery widgets are still running. No files were replaced.'
 }
 
+Write-Host 'Закрываю предыдущую версию и её виджеты...'
 try { Stop-InstalledSmooth } catch {
     if ($script:attemptedQuit -and (Test-Path -LiteralPath $launcher -PathType Leaf)) { Start-Process -FilePath $launcher -ErrorAction SilentlyContinue }
     throw
 }
 $backup = Join-Path $data ('install-backups\' + [DateTime]::Now.ToString('yyyyMMdd-HHmmssfff') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8))
 $changed = New-Object System.Collections.Generic.List[object]
+Write-Host 'Сохраняю прежние файлы и устанавливаю новую версию...'
 try {
     foreach ($file in $files) {
         $from = Join-Path $source $file
         $to = Join-Path $program $file
         if ($file.EndsWith('config.ini') -and (Test-Path -LiteralPath $to -PathType Leaf)) { continue }
         $existed = Test-Path -LiteralPath $to -PathType Leaf
+        if ($existed -and (Get-FileHash -LiteralPath $from).Hash -eq (Get-FileHash -LiteralPath $to).Hash) { continue }
         $saved = Join-Path $backup $file
         if ($existed) {
             New-Item -ItemType Directory -Force -Path (Split-Path $saved) | Out-Null
@@ -100,6 +105,7 @@ try {
         $link.IconLocation = (Join-Path $program 'smooth.exe') + ',0'
         $link.Save()
     }
+    Write-Host 'Настраиваю автозапуск...'
     & (Join-Path $program 'startup.ps1') -Mode Enable
 } catch {
     $reason = $_.Exception.Message
@@ -112,4 +118,4 @@ try {
     throw $reason
 }
 Start-Process -FilePath $launcher
-Write-Host 'Smooth installed. Startup is configured for the current user.'
+Write-Host 'Готово. Smooth установлен, автозапуск настроен.'
