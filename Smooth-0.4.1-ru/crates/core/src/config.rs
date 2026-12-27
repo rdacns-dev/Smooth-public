@@ -95,6 +95,7 @@ pub enum Island {
     Github,
     ScreenTime,
     Devices,
+    Vpn,
     Wallpaper,
 }
 
@@ -227,6 +228,7 @@ pub struct Games {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Feeds {
+    pub vpn_adapter: String,
     pub github: String,
     pub calendars: Vec<String>,
     pub clipboard: bool,
@@ -326,7 +328,7 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true }
+        Self { github: String::new(), calendars: vec![], clipboard: true, vpn_adapter: "tun0".into() }
     }
 }
 
@@ -381,7 +383,8 @@ impl Config {
     }
     pub fn repair(&mut self) {
         let mut seen = std::collections::HashSet::new();
-        self.bar.order.retain(|i| seen.insert(*i));
+        // Read old layouts containing Vpn, then remove the retired island.
+        self.bar.order.retain(|i| *i != Island::Vpn && seen.insert(*i));
         for (must, at) in [(Island::Pill, self.bar.order.len() / 2), (Island::Status, 0), (Island::Apps, usize::MAX)] {
             if !self.bar.order.contains(&must) {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);

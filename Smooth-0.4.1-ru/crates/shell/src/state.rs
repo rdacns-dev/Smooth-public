@@ -106,6 +106,7 @@ pub enum Field {
     WifiPassword,
     Town,
     Github,
+    VpnAdapter,
     Calendar,
     /// A file or address with limits.
     Limits,

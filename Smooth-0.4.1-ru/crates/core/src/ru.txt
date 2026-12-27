@@ -489,3 +489,6 @@ s = с
 m = мин
 d = д
 km/h = км/ч
+
+VPN adapter = Адаптер VPN
+Windows network adapter name = Имя сетевого адаптера Windows

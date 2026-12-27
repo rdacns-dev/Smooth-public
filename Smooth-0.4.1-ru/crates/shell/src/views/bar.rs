@@ -134,7 +134,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
-        Island::Status | Island::Apps | Island::Devices => None,
+        Island::Status | Island::Apps | Island::Devices | Island::Vpn => None,
     }
 }
 
@@ -374,6 +374,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.sized(&speed(v), "88.8 MB/s", 12.5, 400, c.text);
                 f.gap(if glyph == '↓' { 8.0 } else { 0.0 });
             }
+            f.gap(8.0);
+            let active = st.net.active_adapters.iter().any(|name| name.eq_ignore_ascii_case(&st.cfg.feeds.vpn_adapter));
+            let color = if active { c.good } else { c.dim };
+            f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.0, color));
         }
         Island::Ai => {
             let mut any = false;

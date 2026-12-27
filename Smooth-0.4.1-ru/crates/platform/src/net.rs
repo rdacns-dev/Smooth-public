@@ -29,6 +29,7 @@ pub struct Bluetooth {
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Net {
+    pub active_adapters: Vec<String>,
     pub online: bool,
     /// Name of the connection; the network's name on Wi-Fi.
     pub name: String,
@@ -68,7 +69,24 @@ fn power(kind: RadioKind, on: bool) {
     }
 }
 
+fn active_adapters() -> Vec<String> {
+    use windows::Win32::NetworkManagement::{IpHelper::*, Ndis::IfOperStatusUp};
+    unsafe {
+        let mut table = std::ptr::null_mut();
+        if GetIfTable2(&mut table) != NO_ERROR || table.is_null() {
+            return vec![];
+        }
+        let rows = std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
+        let mut names: Vec<_> = rows.iter().filter(|row| row.OperStatus == IfOperStatusUp)
+            .map(|row| crate::util::text(&row.Alias)).collect();
+        FreeMibTable(table.cast());
+        names.sort();
+        names
+    }
+}
+
 fn status(n: &mut Net) {
+    n.active_adapters = active_adapters();
     (n.online, n.name, n.wireless, n.bars) = (false, String::new(), false, 0);
     let Ok(p) = NetworkInformation::GetInternetConnectionProfile() else { return };
     n.online = p.GetNetworkConnectivityLevel().is_ok_and(|l| l == NetworkConnectivityLevel::InternetAccess);
@@ -313,9 +331,19 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                 last = Some(net.clone());
                 post(net.clone());
             }
-            cmd = match rx.recv() {
-                Ok(c) => c,
-                Err(_) => break,
+            cmd = loop {
+                match rx.recv_timeout(Duration::from_secs(5)) {
+                    Ok(c) => break c,
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        let names = active_adapters();
+                        if names != net.active_adapters {
+                            net.active_adapters = names;
+                            last = Some(net.clone());
+                            post(net.clone());
+                        }
+                    }
+                }
             };
         }
     });
