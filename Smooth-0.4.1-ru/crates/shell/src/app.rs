@@ -143,6 +143,7 @@ pub struct App {
     pub screens: Vec<Overlay>,
     pub shown: Shown,
     pub dirty: u32,
+    pub autostart_generation: u64,
     timers: Vec<(Tick, Instant)>,
     pub unsaved: Unsaved,
     lister: wins::Lister,
@@ -227,7 +228,7 @@ impl App {
         st.screen = store::load(&file("screen.json"));
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
-        st.autostart = crate::install::autostart();
+        st.autostart = crate::install::autostart_hint();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track)),
@@ -250,6 +251,7 @@ impl App {
             screens: vec![],
             shown: Shown::default(),
             dirty: topic::ALL,
+            autostart_generation: 0,
             timers: vec![],
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
@@ -295,6 +297,7 @@ impl App {
         a.windows();
         a.build()?;
         a.take_over();
+        a.refresh_autostart();
         // Everything else arrives while the bar is already there.
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
@@ -811,6 +814,12 @@ impl App {
     pub fn message(&mut self, m: Msg) {
         let st = &mut self.st;
         match m {
+            Msg::Autostart(generation, on) => {
+                if generation == self.autostart_generation {
+                    st.autostart = on;
+                    self.dirty |= topic::VIEW;
+                }
+            }
             Msg::Key(k) => self.key(k),
             Msg::Track(t) => {
                 let new = t.as_ref().and_then(|t| t.cover.clone());
@@ -1011,6 +1020,11 @@ impl App {
             }),
             Msg::Picked(p) => self.picked(p),
         }
+    }
+
+    pub fn refresh_autostart(&mut self) {
+        self.autostart_generation = self.autostart_generation.wrapping_add(1);
+        jobs::autostart(&self.link, self.autostart_generation);
     }
 
     // The desktop around.
@@ -1475,11 +1489,11 @@ impl App {
                 self.later(Tick::Stats, 0);
             }
             What::Settings(_) => {
+                self.refresh_autostart();
                 let c = &self.st.cfg;
                 for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
-                self.st.autostart = crate::install::autostart();
                 self.st.claude_ready = crate::install::claude_ready();
             }
             _ => {}

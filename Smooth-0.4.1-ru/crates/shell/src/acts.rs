@@ -356,6 +356,7 @@ impl App {
             }
             Act::Set(f) => self.set(|c| f(c)),
             Act::Autostart(on) => {
+                self.autostart_generation = self.autostart_generation.wrapping_add(1);
                 if let Err(e) = crate::install::set_autostart(on) {
                     self.say(tr("That did not work"), &e.message());
                 }

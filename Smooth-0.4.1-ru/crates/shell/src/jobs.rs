@@ -22,6 +22,7 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 /// Everything that arrives from other threads.
 pub enum Msg {
+    Autostart(u64, bool),
     Key(os::keys::Key),
     Track(Option<os::media::Track>),
     Levels([f32; os::audio::BANDS]),
@@ -65,6 +66,11 @@ pub enum Msg {
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
+}
+
+pub fn autostart(link: &Link, generation: u64) {
+    let link = link.clone();
+    thread("autostart", move || link.send(Msg::Autostart(generation, crate::install::autostart())));
 }
 
 /// A way back to the interface's thread, which it wakes up.

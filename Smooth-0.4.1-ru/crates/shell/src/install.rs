@@ -22,6 +22,7 @@ type Done = windows::core::Result<()>;
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Task Manager's switch for it.
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+const STARTUP: &str = r"Software\Smooth";
 const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Smooth";
 
 fn exe() -> PathBuf {
@@ -32,16 +33,86 @@ fn wrong(m: impl std::fmt::Display) -> Error {
 }
 
 pub fn autostart() -> bool {
+    if let Some(name) = util::reg_text(HKEY_CURRENT_USER, STARTUP, "StartupTaskName") {
+        let Some(tool) = system_exe("schtasks.exe") else { return false };
+        let output = Command::new(tool).args(["/Query", "/TN", &name, "/XML"]).creation_flags(CREATE_NO_WINDOW.0).output();
+        return output.ok().filter(|o| o.status.success()).is_some_and(|o| task_enabled(&o.stdout));
+    }
+    legacy_autostart()
+}
+fn legacy_autostart() -> bool {
     let off = util::reg_bytes(HKEY_CURRENT_USER, APPROVED, APP).is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0));
     !off && util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some()
 }
+/// A fast initial value; the actual task is checked on a background thread.
+pub fn autostart_hint() -> bool {
+    if util::reg_text(HKEY_CURRENT_USER, STARTUP, "StartupTaskName").is_some() {
+        util::reg_u32(HKEY_CURRENT_USER, STARTUP, "StartupEnabled") == Some(1)
+    } else {
+        legacy_autostart()
+    }
+}
+fn task_enabled(bytes: &[u8]) -> bool {
+    let text = if bytes.starts_with(&[0xff, 0xfe]) || bytes.get(1) == Some(&0) {
+        let raw = if bytes.starts_with(&[0xff, 0xfe]) { &bytes[2..] } else { bytes };
+        String::from_utf16_lossy(&raw.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).collect::<Vec<_>>())
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    };
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect();
+    // Task Scheduler omits <Enabled> for the default (enabled) state.
+    compact.contains("<task") && compact.contains("<logontrigger") && !compact.contains("<enabled>false</enabled>")
+}
+
+#[cfg(test)]
+mod startup_tests {
+    use super::task_enabled;
+    #[test]
+    fn task_xml_requires_enabled_task_and_trigger() {
+        assert!(task_enabled(b"<Task><LogonTrigger/><Enabled>true</Enabled></Task>"));
+        assert!(task_enabled(b"<Task><LogonTrigger/></Task>"));
+        assert!(!task_enabled(b"<Task><LogonTrigger/><Enabled>false</Enabled></Task>"));
+        assert!(!task_enabled(b"<Task/>"));
+        let xml: Vec<u8> = "<Task><LogonTrigger/></Task>".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert!(task_enabled(&xml));
+    }
+}
+fn manage_startup(mode: &str) -> Done {
+    let script = home().join("startup.ps1");
+    let tool = system_exe(r"WindowsPowerShell\v1.0\powershell.exe").ok_or_else(|| wrong("Windows system folder is unavailable"))?;
+    let output = Command::new(tool)
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(&script).args(["-Mode", mode]).creation_flags(CREATE_NO_WINDOW.0).output().map_err(wrong)?;
+    if output.status.success() { Ok(()) } else { Err(wrong("Could not change Smooth startup settings")) }
+}
+fn system_exe(relative: &str) -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("SystemRoot")?).join("System32").join(relative))
+}
+fn installed_copy() -> bool {
+    let current = exe();
+    let target = home().join("smooth.exe");
+    let current = std::fs::canonicalize(&current).unwrap_or(current);
+    let target = std::fs::canonicalize(&target).unwrap_or(target);
+    current.to_string_lossy().eq_ignore_ascii_case(&target.to_string_lossy())
+}
 pub fn set_autostart(on: bool) -> Done {
+    if installed_copy() && home().join("startup.ps1").is_file() {
+        return manage_startup(if on { "Enable" } else { "Disable" });
+    }
     util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
     if on {
         util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()))
     } else {
         util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
         Ok(())
+    }
+}
+
+fn remove_autostart() -> Done {
+    if installed_copy() && home().join("startup.ps1").is_file() {
+        manage_startup("Remove")
+    } else {
+        set_autostart(false)
     }
 }
 
@@ -125,7 +196,7 @@ pub fn uninstall() -> Done {
     std::thread::sleep(Duration::from_millis(1500));
     taskbar::restore();
     let _ = claude_undo();
-    set_autostart(false)?;
+    remove_autostart()?;
     let _ = std::fs::remove_file(shortcut());
     if exe() == to {
         crate::update::clean();
