@@ -22,8 +22,8 @@ fi
 "$tmp/gitleaks" git --log-opts='--all' --redact=100 --no-banner --no-color .
 "$tmp/gitleaks" dir --redact=100 --no-banner --no-color .
 
-if [[ "${EVENT_NAME:-}" == release ]]; then
-  tag=${RELEASE_TAG:?Missing release tag}
+if [[ -n "${RELEASE_TAG:-}" ]]; then
+  tag=$RELEASE_TAG
   [[ "$tag" =~ ^[A-Za-z0-9._-]+$ ]] || { echo 'Publication stopped: unsupported release tag.' >&2; exit 1; }
   git check-ref-format "refs/tags/$tag"
   git rev-parse --verify --quiet "refs/tags/$tag^{commit}" >/dev/null || { echo 'Publication stopped: release tag is missing.' >&2; exit 1; }
@@ -50,7 +50,7 @@ export GH_TOKEN="$PUBLIC_REPO_TOKEN"
 gh auth setup-git
 git push "$public_url" HEAD:refs/heads/main
 
-if [[ "${EVENT_NAME:-}" == release ]]; then
+if [[ -n "${RELEASE_TAG:-}" ]]; then
   git push "$public_url" "refs/tags/$tag:refs/tags/$tag"
   if state=$(gh release view "$tag" --repo "$public_repo" --json isDraft --jq '.isDraft' 2>/dev/null); then
     if [[ "$state" == true ]]; then

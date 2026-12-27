@@ -6,6 +6,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Optional existing release tag to check or publish
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -39,6 +44,5 @@ jobs:
         env:
           PRIVATE_REPO_TOKEN: ${{ github.token }}
           PUBLIC_REPO_TOKEN: ${{ secrets.PUBLIC_REPO_SYNC_TOKEN }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: bash scripts/publish-public.sh
