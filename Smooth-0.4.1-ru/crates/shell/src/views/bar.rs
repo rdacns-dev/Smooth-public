@@ -283,7 +283,20 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
                 if let Some(b) = &st.battery {
                     f.gap(8.0);
-                    f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
+                    if b.plugged {
+                        f.add(19.0, |ui, r| {
+                            let body = rect(r.cx() - 9.0, r.cy() - 5.5, 16.0, 11.0);
+                            ui.p.stroke(body, 2.0, 1.0, c.good);
+                            let fill_width = 12.0 * (b.percent.min(100) as f32 / 100.0);
+                            if fill_width > 0.0 {
+                                ui.p.fill(rect(body.x + 2.0, body.y + 2.0, fill_width, 7.0), 0.5, c.good);
+                            }
+                            ui.p.fill(rect(body.x + body.w, r.cy() - 2.0, 2.0, 4.0), 0.8, c.good);
+                            ui.p.icon(g::BOLT, body, 9.0, c.text);
+                        });
+                    } else {
+                        f.icon(battery_glyph(b), 17.0, if b.percent <= 10 { c.bad } else { c.text });
+                    }
                     f.gap(3.0);
                     f.sized(&format!("{}%", b.percent), "88%", 12.5, 400, c.dim);
                 }
