@@ -6,7 +6,7 @@
 
 ## Установка на ноутбук
 
-1. Скачайте [последнюю версию Smooth для Windows](https://github.com/rdacns-dev/Smooth/releases/latest/download/Smooth-0.4.1-ru-windows-x64.zip).
+1. Скачайте [последнюю версию Smooth для Windows](https://github.com/rdacns-dev/Smooth-public/releases/latest/download/Smooth-0.4.1-ru-windows-x64.zip).
 2. Распакуйте архив целиком и запустите **Install.cmd**. Установка выполняется для текущего пользователя.
 3. Двойной щелчок по ярлыку **Smooth - ON or OFF** на рабочем столе переключает Smooth и обычную панель Windows. При следующем входе в Windows Smooth запускается автоматически.
 
