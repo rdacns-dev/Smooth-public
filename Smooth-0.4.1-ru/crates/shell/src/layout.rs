@@ -147,4 +147,31 @@ mod tests {
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.bottom() <= ctx.h);
         }
     }
+
+    #[test]
+    fn start_stays_above_the_bar_instead_of_replacing_the_pill() {
+        use crate::state::{Field, What};
+        use smooth_core::edit::TextBox;
+        assert_eq!(crate::overlay::grows_from(&What::Start), None);
+        for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0), (1024.0, 600.0)] {
+            for edge in [Edge::Top, Edge::Bottom] {
+                for search in [false, true] {
+                    let (mut ctx, mut st) = screen(w, h);
+                    st.cfg.bar.edge = edge;
+                    st.cfg.bar.start_pins = Some((0..18).map(|i| format!("app{i}")).collect());
+                    if search { st.drafts.insert(Field::Search, TextBox::new("test")); }
+                    let sh = shared();
+                    let places = islands(&st, &sh, &mut ctx, None);
+                    let pill = places.iter().find(|p| p.0 == Island::Pill).unwrap().1;
+                    let size = crate::views::start::size(&st, ctx);
+                    let menu = above(&st, ctx, pill, size, 10.0);
+                    assert!(menu.y >= MARGIN && menu.bottom() <= ctx.h - MARGIN);
+                    match edge {
+                        Edge::Bottom => assert!(menu.bottom() <= pill.y),
+                        Edge::Top => assert!(menu.y >= pill.bottom()),
+                    }
+                }
+            }
+        }
+    }
 }
