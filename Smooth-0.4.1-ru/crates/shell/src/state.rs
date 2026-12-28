@@ -107,6 +107,7 @@ pub enum Field {
     Town,
     Github,
     VpnAdapter,
+    AccentHex,
     Calendar,
     /// A file or address with limits.
     Limits,

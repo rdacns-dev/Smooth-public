@@ -564,7 +564,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github | Field::VpnAdapter => self.set_field(None),
+            Field::Name | Field::Font | Field::Github | Field::VpnAdapter | Field::AccentHex => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -574,6 +574,12 @@ impl App {
         match f {
             Field::Name => self.set(|c| c.general.name = t),
             Field::Font => self.set(|c| c.look.font = t),
+            Field::AccentHex => {
+                self.st.drafts.remove(&f);
+                if let Some(hex) = t.strip_prefix('#').filter(|hex| hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit())) {
+                    self.set(|c| c.look.accent = format!("#{}", hex.to_ascii_lowercase()));
+                }
+            }
             Field::VpnAdapter => self.set(|c| c.feeds.vpn_adapter = if t.is_empty() { "tun0".into() } else { t }),
             Field::Github => {
                 // A pasted address of the profile is fine too.
