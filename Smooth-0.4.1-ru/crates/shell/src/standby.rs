@@ -288,28 +288,15 @@ fn paint(dc: HDC, area: RECT, d: &Display) {
     let (card_w, card_h) = card_size(w, h);
     cards.blit(dc, bounds(middle - half_gap - card_w, top, card_w, card_h), &cards.weather);
     cards.blit(dc, bounds(middle + half_gap, top, card_w, card_h), &cards.calendar);
-    let digits = |minute| {
-        let minute = minutes(minute * 60);
-        [format!("{:02}", minute / 60), format!("{:02}", minute % 60)]
-    };
-    let now = digits(d.minute);
-    let previous = digits(d.previous);
     let progress = d.changed.map_or(1.0, |at| (at.elapsed().as_secs_f32() / 0.36).min(1.0));
-    let gap = half_gap / 2;
+    let shown = if progress < 0.5 { d.previous } else { d.minute };
+    let minute = minutes(shown * 60);
+    let time = format!("{:02}:{:02}", minute / 60, minute % 60);
     let height = h * 27 / 100;
-    let width = (w * 26 / 100 - gap) / 2;
+    let width = w * 46 / 100;
     let y = h * 11 / 100;
-    for i in 0..2 {
-        let x = (w - width * 2 - gap) / 2 + i as i32 * (width + gap);
-        let r = bounds(x, y, width, height);
-        let flipping = now[i] != previous[i] && progress < 1.0;
-        let size = if flipping { (height as f32 * 0.82 * (2.0 * progress - 1.0).abs()) as i32 } else { height * 82 / 100 };
-        let value = if flipping && progress < 0.5 { &previous[i] } else { &now[i] };
-        smooth_digits(dc, r, value, size, ink, PCWSTR(d.font.as_ptr()));
-    }
-    let colon_width = height / 7;
-    let colon = bounds((w - colon_width) / 2, y, colon_width, height);
-    smooth_digits(dc, colon, ":", height * 65 / 100, ink, PCWSTR(d.font.as_ptr()));
+    let size = (height as f32 * 0.82 * (0.90 + 0.10 * (2.0 * progress - 1.0).abs())) as i32;
+    smooth_digits(dc, bounds((w - width) / 2, y, width, height), &time, size, ink, PCWSTR(d.font.as_ptr()));
 }
 
 
