@@ -12,6 +12,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 struct Display {
+    monitor: String,
     minute: i64,
     previous: i64,
     changed: Option<Instant>,
@@ -83,7 +84,7 @@ pub fn show(monitor: Monitor, cards: Cards, font_name: &str) {
             ..Default::default()
         });
         let minute = local_now().div_euclid(60);
-        DISPLAY.with(|d| *d.borrow_mut() = Some(Display { minute, previous: minute, changed: None, cards, font, toned: None, brightness: 100, night: false, dragging: false }));
+        DISPLAY.with(|d| *d.borrow_mut() = Some(Display { monitor: monitor.name.clone(), minute, previous: minute, changed: None, cards, font, toned: None, brightness: 100, night: false, dragging: false }));
         let Ok(hwnd) = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             class, &title, WS_POPUP, monitor.x, monitor.y, monitor.w, monitor.h,
@@ -147,7 +148,21 @@ unsafe extern "system" fn window(hwnd: HWND, message: u32, wp: WPARAM, lp: LPARA
             WM_CAPTURECHANGED => DISPLAY.with(|d| {
                 if let Some(d) = d.borrow_mut().as_mut() { d.dragging = false; }
             }),
-            WM_DISPLAYCHANGE | WM_CLOSE => {
+            WM_DISPLAYCHANGE => {
+                let monitor = DISPLAY.with(|d| {
+                    let d = d.borrow();
+                    let name = &d.as_ref()?.monitor;
+                    smooth_platform::util::monitors().into_iter().find(|m| &m.name == name)
+                });
+                if let Some(m) = monitor {
+                    let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), m.x, m.y, m.w, m.h,
+                        SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                    let _ = InvalidateRect(Some(hwnd), None, false);
+                } else {
+                    let _ = DestroyWindow(hwnd);
+                }
+            }
+            WM_CLOSE => {
                 let _ = DestroyWindow(hwnd);
             }
             WM_DESTROY => PostQuitMessage(0),
@@ -270,8 +285,9 @@ fn paint(dc: HDC, area: RECT, d: &Display) {
     let middle = w / 2;
     let half_gap = (w as f32 * 0.0076).round() as i32;
     let top = h * 43 / 100;
-    cards.blit(dc, middle - half_gap - cards.width, top, &cards.weather);
-    cards.blit(dc, middle + half_gap, top, &cards.calendar);
+    let (card_w, card_h) = card_size(w, h);
+    cards.blit(dc, bounds(middle - half_gap - card_w, top, card_w, card_h), &cards.weather);
+    cards.blit(dc, bounds(middle + half_gap, top, card_w, card_h), &cards.calendar);
     let digits = |minute| {
         let minute = minutes(minute * 60);
         [format!("{:02}", minute / 60), format!("{:02}", minute % 60)]
@@ -291,6 +307,9 @@ fn paint(dc: HDC, area: RECT, d: &Display) {
         let value = if flipping && progress < 0.5 { &previous[i] } else { &now[i] };
         smooth_digits(dc, r, value, size, ink, PCWSTR(d.font.as_ptr()));
     }
+    let colon_width = height / 7;
+    let colon = bounds((w - colon_width) / 2, y, colon_width, height);
+    smooth_digits(dc, colon, ":", height * 65 / 100, ink, PCWSTR(d.font.as_ptr()));
 }
 
 
@@ -325,9 +344,12 @@ pub struct Cards {
     calendar: Vec<u8>,
 }
 
+fn card_size(w: i32, h: i32) -> (i32, i32) {
+    (w * 30 / 100, h * 44 / 100)
+}
+
 pub fn cards(gfx: &Gfx, st: &State, monitor: &Monitor) -> windows::core::Result<Cards> {
-    let width = monitor.w * 30 / 100;
-    let height = monitor.h * 44 / 100;
+    let (width, height) = card_size(monitor.w, monitor.h);
     let ctx = Ctx { apps: 0, monitor: monitor.id, w: monitor.w as f32, h: monitor.h as f32 };
     let weather_height = views::widgets::size(st, ctx, &crate::state::What::Weather).1;
     let calendar_height = views::home::calendar_height(st) + 32.0;
@@ -358,7 +380,7 @@ pub fn cards(gfx: &Gfx, st: &State, monitor: &Monitor) -> windows::core::Result<
 }
 
 impl Cards {
-    fn blit(&self, dc: HDC, x: i32, y: i32, pixels: &[u8]) {
+    fn blit(&self, dc: HDC, area: RECT, pixels: &[u8]) {
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -371,7 +393,8 @@ impl Cards {
             ..Default::default()
         };
         unsafe {
-            StretchDIBits(dc, x, y, self.width, self.height, 0, 0, self.width, self.height,
+            StretchDIBits(dc, area.left, area.top, area.right - area.left, area.bottom - area.top,
+                0, 0, self.width, self.height,
                 Some(pixels.as_ptr().cast()), &info, DIB_RGB_COLORS, SRCCOPY);
         }
     }
