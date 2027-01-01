@@ -43,7 +43,7 @@ impl App {
                         return;
                     };
                     self.close(true);
-                    crate::standby::show(monitor, cards);
+                    crate::standby::show(monitor, cards, &self.st.cfg.look.font);
                 }
             }
             Act::None | Act::Slide(_) => {}
