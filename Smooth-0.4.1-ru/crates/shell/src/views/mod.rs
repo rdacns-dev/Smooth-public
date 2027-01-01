@@ -113,7 +113,7 @@ pub fn key(st: &State, w: &What) -> String {
             p => format!("{p:?}"),
         },
         What::Island(i) => format!("{i:?}"),
-        What::Home => format!("home{:?}{}", st.tab, st.month),
+        What::Home => format!("home{:?}{}{}", st.tab, st.month, st.agenda_expanded),
         What::Clips => format!("clips{:?}", st.sort),
         What::Start => format!("start{}", st.draft(Field::Search).is_empty()),
         What::Update => format!("update{:?}", std::mem::discriminant(&st.update.stage)),

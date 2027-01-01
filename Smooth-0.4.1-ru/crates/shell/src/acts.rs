@@ -506,7 +506,32 @@ impl App {
         };
         match f {
             Field::Search | Field::Filter | Field::Clips => {}
+            Field::AgendaStart => self.set_field(Some(Field::AgendaEnd)),
+            Field::AgendaEnd => self.submit(Field::Agenda),
             Field::Todo | Field::Agenda => {
+                if f == Field::Agenda && jobs::google_calendar_enabled() {
+                    if self.calendar_sending { return; }
+                    let parse_time = |s: &str| {
+                        let s = s.trim();
+                        let (h, m) = s.split_once(':').or_else(|| {
+                            (s.len() == 4 && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.split_at(2))
+                        })?;
+                        let (h, m) = (h.parse::<u8>().ok()?, m.parse::<u8>().ok()?);
+                        (h < 24 && m < 60).then_some(i64::from(h) * 60 + i64::from(m))
+                    };
+                    let start = parse_time(self.st.draft(Field::AgendaStart));
+                    let end = parse_time(self.st.draft(Field::AgendaEnd));
+                    match (start, end) {
+                        (Some(start), Some(end)) if end > start && !text.is_empty() => {
+                            let day = self.st.day;
+                            self.calendar_sending = true;
+                            self.say("Google Calendar", "Отправляю событие…");
+                            jobs::create_google_event(&self.link, text.clone(), text, day.at(start), day.at(end));
+                        }
+                        _ => self.say("Google Calendar", "Укажите название и время. Конец должен быть позже начала."),
+                    }
+                    return;
+                }
                 let today = self.st.today();
                 let Some(e) = quickadd::parse(&text, today) else { return };
                 // On another day's page a day has to be named only to mean a different one.

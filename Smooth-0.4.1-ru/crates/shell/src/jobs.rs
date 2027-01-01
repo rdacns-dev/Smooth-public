@@ -22,6 +22,7 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 /// Everything that arrives from other threads.
 pub enum Msg {
+    CalendarCreated(String, Result<(), String>),
     Autostart(u64, bool),
     Key(os::keys::Key),
     Track(Option<os::media::Track>),
@@ -66,6 +67,55 @@ pub enum Msg {
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
+}
+
+fn google_calendar_config() -> PathBuf {
+    data_dir().join("google-calendar-local.json")
+}
+
+pub fn google_calendar_enabled() -> bool {
+    std::env::var_os("SMOOTH_CALENDAR_HELPER").is_some() || google_calendar_config().is_file()
+}
+
+pub fn create_google_event(link: &Link, draft: String, title: String, start: i64, end: i64) {
+    let link = link.clone();
+    thread("calendar-write", move || {
+        use std::{io::Write, os::windows::process::CommandExt, process::{Command, Stdio}};
+        let run = || -> Option<String> {
+            let mut command = if let Some(helper) = std::env::var_os("SMOOTH_CALENDAR_HELPER") {
+                let mut cmd = Command::new(std::env::var_os("SMOOTH_CALENDAR_PYTHON")?);
+                cmd.arg(helper);
+                cmd
+            } else {
+                let local = std::fs::read(google_calendar_config()).ok()
+                    .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+                let Some(local) = local else { return Some("CONFIG".into()) };
+                let (Some(python), Some(project), Some(vault)) =
+                    (local["python"].as_str(), local["project"].as_str(), local["vault"].as_str())
+                else { return Some("CONFIG".into()) };
+                let helper = std::env::current_exe().ok()?.with_file_name("create_event.py");
+                let mut cmd = Command::new(python);
+                cmd.arg(helper).env("SMOOTH_CALENDAR_PROJECT", project).env("SMOOTH_CALENDAR_VAULT", vault);
+                cmd
+            };
+            let mut child = command
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+                .creation_flags(0x08000000).spawn().ok()?;
+            let payload = serde_json::json!({"title": title, "start": start, "end": end});
+            child.stdin.take()?.write_all(payload.to_string().as_bytes()).ok()?;
+            let output = child.wait_with_output().ok()?;
+            String::from_utf8(output.stdout).ok()
+        };
+        let result = match run().as_deref().map(str::trim) {
+            Some("OK") => Ok(()),
+            Some("CONFLICT") => Err("Это время уже занято. Выберите другое.".into()),
+            Some("CONFIG") => Err("Не удалось открыть настройки подключения.".into()),
+            Some("INVALID") => Err("Проверьте название, дату и время события.".into()),
+            Some("REJECTED") => Err("Apps Script отклонил запрос. Событие не подтверждено.".into()),
+            _ => Err("Ответ Google не получен. Проверьте календарь перед повторной отправкой.".into()),
+        };
+        link.send(Msg::CalendarCreated(draft, result));
+    });
 }
 
 pub fn autostart(link: &Link, generation: u64) {

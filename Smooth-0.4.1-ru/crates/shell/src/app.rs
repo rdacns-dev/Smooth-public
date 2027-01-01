@@ -144,6 +144,7 @@ pub struct App {
     pub shown: Shown,
     pub dirty: u32,
     pub autostart_generation: u64,
+    pub calendar_sending: bool,
     timers: Vec<(Tick, Instant)>,
     pub unsaved: Unsaved,
     lister: wins::Lister,
@@ -252,6 +253,7 @@ impl App {
             shown: Shown::default(),
             dirty: topic::ALL,
             autostart_generation: 0,
+            calendar_sending: false,
             timers: vec![],
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
@@ -814,6 +816,26 @@ impl App {
     pub fn message(&mut self, m: Msg) {
         let st = &mut self.st;
         match m {
+            Msg::CalendarCreated(draft, result) => {
+                self.calendar_sending = false;
+                self.dirty |= topic::EDIT | topic::VIEW;
+                match result {
+                    Ok(()) => {
+                        if self.st.draft(Field::Agenda).trim() == draft {
+                            self.st.drafts.insert(Field::Agenda, TextBox::default());
+                            self.st.drafts.remove(&Field::AgendaStart);
+                            self.st.drafts.remove(&Field::AgendaEnd);
+                            self.st.agenda_expanded = false;
+                            if matches!(self.st.field, Some(Field::Agenda | Field::AgendaStart | Field::AgendaEnd)) {
+                                self.set_field(None);
+                            }
+                        }
+                        self.later(Tick::Calendars, 0);
+                        self.say("Google Calendar", "Событие записано. Обновляю календарь.");
+                    }
+                    Err(message) => self.say("Google Calendar", &message),
+                }
+            }
             Msg::Autostart(generation, on) => {
                 if generation == self.autostart_generation {
                     st.autostart = on;
@@ -960,8 +982,8 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Msg::Events(v) => {
-                st.events = v;
                 self.dirty |= topic::AGENDA;
+                st.events = v;
             }
             Msg::Github(v) => {
                 st.github = v;

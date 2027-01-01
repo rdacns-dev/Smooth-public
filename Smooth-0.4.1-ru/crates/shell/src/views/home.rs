@@ -14,6 +14,7 @@ const LIST: f32 = 186.0;
 
 fn tabs(st: &State) -> Vec<Tab> {
     let h = &st.cfg.home;
+    if h.calendar && google_calendar() { return vec![]; }
     [(h.todo, Tab::Todo), (h.notifications, Tab::Notes)].into_iter().filter(|t| t.0).map(|t| t.1).collect()
 }
 /// The tab on show; the chosen one may have been switched off.
@@ -39,13 +40,18 @@ fn agenda_height(st: &State) -> f32 {
 }
 
 pub(crate) fn calendar_height(st: &State) -> f32 {
-    34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0
+    34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0
+        + if google_calendar() && st.agenda_expanded { 88.0 } else { 40.0 }
+}
+
+fn google_calendar() -> bool {
+    crate::jobs::google_calendar_enabled()
 }
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
     let mut y = 2.0 * PAD + 50.0 + 12.0;
-    if h.timer {
+    if h.timer && !(h.calendar && google_calendar()) {
         y += 52.0 + 10.0;
     }
     if tab(st).is_some() {
@@ -83,7 +89,7 @@ pub fn draw(ui: &mut Ui) {
         calendar(ui, a.cut_top(calendar_height(st)));
         a.cut_top(10.0);
     }
-    if h.timer {
+    if h.timer && !(h.calendar && google_calendar()) {
         timer(ui, a.cut_top(52.0));
         a.cut_top(10.0);
     }
@@ -375,8 +381,19 @@ pub(crate) fn calendar(ui: &mut Ui, mut a: Rect) {
         let past = if all_day { st.day < today } else { *end.max(start) < st.now };
         ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
         r.cut_left(18.0);
-        let when = if all_day { tr("All day").to_string() } else { clock(minutes(*start), st.h24()) };
-        ui.text(&when, r.cut_left(62.0), 12.5, 600, c.dim);
+        let when = if all_day {
+            tr("All day").to_string()
+        } else {
+            let from = clock(minutes(*start), st.h24());
+            if end > start {
+                format!("{from}–{}", clock(minutes(*end), st.h24()))
+            } else {
+                from
+            }
+        };
+        let example = if st.h24() { "00:00–00:00" } else { "00:00 AM–00:00 PM" };
+        let time_width = ui.p.measure(example, 12.5, 600).max(ui.p.measure(&when, 12.5, 600));
+        ui.text(&when, r.cut_left(time_width + 12.0), 12.5, 600, c.dim);
         if let Some(k) = own {
             ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::EventDelete(*k));
         }
@@ -391,5 +408,20 @@ pub(crate) fn calendar(ui: &mut Ui, mut a: Rect) {
     }
     a.cut_top(8.0);
     let hint = if st.day == today { tr("Add to today: lunch 13:00") } else { tr("Add to this day: lunch 13:00") };
+    if google_calendar() {
+        ui.field(a.cut_top(36.0), Field::Agenda, "Название события", Some(g::ADD), 13.0);
+        if !st.agenda_expanded { return; }
+        a.cut_top(6.0);
+        let mut labels = a.cut_top(18.0);
+        let labels = labels.cut_left(184.0).columns(2, 8.0);
+        ui.text("Начало", labels[0].inset(5.0, 0.0), 12.0, 600, c.dim);
+        ui.text("Конец", labels[1].inset(5.0, 0.0), 12.0, 600, c.dim);
+        let mut row = a.cut_top(28.0);
+        let times = row.cut_left(184.0).columns(2, 8.0);
+        ui.field(times[0], Field::AgendaStart, "ЧЧ:ММ", None, 12.5);
+        ui.field(times[1], Field::AgendaEnd, "ЧЧ:ММ", None, 12.5);
+        ui.button(row.cut_right(142.0), None, "Создать в Google", Kind::Primary, Act::Submit(Field::Agenda));
+        return;
+    }
     ui.field(a.cut_top(40.0), Field::Agenda, hint, Some(g::ADD), 13.0);
 }

@@ -626,6 +626,10 @@ impl App {
         }
     }
     pub fn set_field(&mut self, f: Option<Field>) {
+        if f == Some(Field::Agenda) && crate::jobs::google_calendar_enabled() && !self.st.agenda_expanded {
+            self.st.agenda_expanded = true;
+            self.dirty |= topic::VIEW;
+        }
         if self.st.field == f {
             return;
         }
@@ -696,6 +700,19 @@ impl App {
     /// The text of a field is different now.
     pub fn edited(&mut self, f: Field) {
         match f {
+            Field::AgendaStart | Field::AgendaEnd => {
+                let t = self.st.draft(f);
+                if t.len() == 4 && t.bytes().all(|b| b.is_ascii_digit())
+                    && t[..2].parse::<u8>().is_ok_and(|h| h < 24)
+                    && t[2..].parse::<u8>().is_ok_and(|m| m < 60)
+                {
+                    let normalized = format!("{}:{}", &t[..2], &t[2..]);
+                    let mut field = TextBox::new(&normalized);
+                    field.go(Move::End, false);
+                    self.st.drafts.insert(f, field);
+                    self.dirty |= topic::EDIT;
+                }
+            }
             Field::Search => {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
                 self.later(Tick::Files, 120);

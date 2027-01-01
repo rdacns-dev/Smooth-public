@@ -5,7 +5,7 @@ $source = Join-Path $PSScriptRoot 'program'
 $launcher = Join-Path $program 'SmoothBatteries.exe'
 $shell = Join-Path $program 'smooth.exe'
 $files = @(
-    'smooth.exe', 'SmoothBatteries.exe', 'startup.ps1', 'LICENSE',
+    'smooth.exe', 'SmoothBatteries.exe', 'startup.ps1', 'create_event.py', 'LICENSE',
     'ajazz_power_control\SmoothAjazzBatteryTray.exe', 'ajazz_power_control\config.ini',
     'Razer-Barracuda-X-Power-Comtrol\SmoothRazerBarracudaTray.exe', 'Razer-Barracuda-X-Power-Comtrol\config.ini'
 )

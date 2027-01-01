@@ -102,6 +102,8 @@ pub enum Field {
     Search,
     Todo,
     Agenda,
+    AgendaStart,
+    AgendaEnd,
     Timer,
     WifiPassword,
     Town,
@@ -421,6 +423,7 @@ pub struct State {
     pub monitor: isize,
     pub claude_ready: bool,
     pub autostart: bool,
+    pub agenda_expanded: bool,
 }
 
 impl State {
@@ -500,6 +503,7 @@ impl State {
             monitor: 0,
             claude_ready: false,
             autostart: false,
+            agenda_expanded: false,
         }
     }
     pub fn today(&self) -> Date {
