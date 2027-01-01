@@ -494,3 +494,7 @@ VPN adapter = Адаптер VPN
 Windows network adapter name = Имя сетевого адаптера Windows
 
 Custom accent = Свой цвет
+
+Screen saver = Заставка
+Flip clock = Перекидные часы
+Clock, weather and calendar = Часы, погода и календарь

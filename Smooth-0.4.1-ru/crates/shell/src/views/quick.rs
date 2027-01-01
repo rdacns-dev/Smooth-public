@@ -21,11 +21,12 @@ fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
 pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
     let h = match q {
         Quick::Main => {
-            let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
+            let sliders = 2.0;
             let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
             PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
+        Quick::Standby => 164.0,
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + st.sound.sessions.len().max(1) as f32 * 56.0).min(620.0),
         Quick::Power => PAD * 2.0 + 48.0 + if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 } + 28.0 + st.plans.len() as f32 * 42.0 + 44.0,
     };
@@ -45,6 +46,14 @@ pub fn draw(ui: &mut Ui, q: Quick) {
             ui.out.body = Some((a, 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + st.sound.sessions.len().max(1) as f32 * 56.0));
         }
         Quick::Power => power(ui, a),
+        Quick::Standby => {
+            let mut a = a;
+            head(ui, &mut a, tr("Screen saver"), None);
+            ui.button(a.cut_top(36.0), None, tr("Flip clock"), Kind::Normal, Act::Standby(crate::standby::Mode::Flip));
+            a.cut_top(8.0);
+            ui.button(a.cut_top(36.0), None, tr("Clock, weather and calendar"), Kind::Normal, Act::Standby(crate::standby::Mode::Dashboard));
+        }
+
     }
 }
 
@@ -145,8 +154,13 @@ fn main(ui: &mut Ui, mut a: Rect) {
     let saver = st.battery.is_some_and(|b| b.saver) || st.mode == Some(Mode::Efficiency);
     wide(ui, row[1], if saver { g::LEAF } else { g::SPEED }, tr("Power"), plan, saver, Act::Open(What::Quick(Quick::Power)), Some(Act::Open(What::Quick(Quick::Power))));
     a.cut_top(12.0);
-    if let Some(s) = brightness(st, ui.ctx) {
-        ui.slider(a.cut_top(38.0), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
+    {
+        let mut row = a.cut_top(38.0);
+        ui.icon_button(row.cut_right(42.0).center(36.0, 36.0), '\u{E7F4}', tr("Screen saver"), Act::Open(What::Quick(Quick::Standby)));
+        row.cut_right(6.0);
+        if let Some(s) = brightness(st, ui.ctx) {
+            ui.slider(row, s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
+        }
         a.cut_top(10.0);
     }
     ui.slider(a.cut_top(38.0), if st.sound.muted { 0.0 } else { st.sound.volume }, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);

@@ -14,6 +14,7 @@ mod pick;
 mod render;
 mod search;
 mod state;
+mod standby;
 mod surface;
 mod take;
 mod ui;
