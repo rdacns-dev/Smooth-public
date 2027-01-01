@@ -31,26 +31,19 @@ impl App {
             self.close_menu();
         }
         match a {
-            Act::Standby(mode) => {
+            Act::Standby => {
                 if let Some(screen) = self.screen(at.monitor) {
                     let monitor = screen.m.clone();
-                    let cards = if mode == crate::standby::Mode::Dashboard {
-                        let previous = (self.st.day, self.st.month);
-                        (self.st.day, self.st.month) = (self.st.today(), true);
-                        let cards = crate::standby::cards(&self.gfx, &self.st, &monitor);
-                        (self.st.day, self.st.month) = previous;
-                        match cards {
-                            Ok(cards) => Some(cards),
-                            Err(_) => {
-                                self.say(tr("Could not display the dashboard"), "");
-                                return;
-                            }
-                        }
-                    } else {
-                        None
+                    let previous = (self.st.day, self.st.month);
+                    (self.st.day, self.st.month) = (self.st.today(), true);
+                    let cards = crate::standby::cards(&self.gfx, &self.st, &monitor);
+                    (self.st.day, self.st.month) = previous;
+                    let Ok(cards) = cards else {
+                        self.say(tr("Could not display the dashboard"), "");
+                        return;
                     };
                     self.close(true);
-                    crate::standby::show(monitor, mode, cards);
+                    crate::standby::show(monitor, cards);
                 }
             }
             Act::None | Act::Slide(_) => {}

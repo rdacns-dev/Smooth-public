@@ -55,7 +55,6 @@ pub enum Quick {
     Bluetooth,
     Sound,
     Power,
-    Standby,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -143,7 +142,7 @@ pub type Change = Rc<dyn Fn(&mut Config)>;
 /// What happens when something is clicked.
 #[derive(Clone)]
 pub enum Act {
-    Standby(crate::standby::Mode),
+    Standby,
     DeviceMenu(bool),
     None,
     Open(What),

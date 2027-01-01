@@ -10,25 +10,18 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
-    Flip,
-    Dashboard,
-}
-
 struct Display {
-    mode: Mode,
     minute: i64,
     previous: i64,
     changed: Option<Instant>,
-    cards: Option<Cards>,
+    cards: Cards,
 }
 
 thread_local! {
     static DISPLAY: RefCell<Option<Display>> = const { RefCell::new(None) };
 }
 
-pub fn show(monitor: Monitor, mode: Mode, cards: Option<Cards>) {
+pub fn show(monitor: Monitor, cards: Cards) {
     smooth_platform::util::thread("standby", move || unsafe {
         let class = w!("SmoothStandby");
         let title = HSTRING::from(format!("SmoothStandby-{}", monitor.id));
@@ -46,7 +39,7 @@ pub fn show(monitor: Monitor, mode: Mode, cards: Option<Cards>) {
             ..Default::default()
         });
         let minute = local_now().div_euclid(60);
-        DISPLAY.with(|d| *d.borrow_mut() = Some(Display { mode, minute, previous: minute, changed: None, cards }));
+        DISPLAY.with(|d| *d.borrow_mut() = Some(Display { minute, previous: minute, changed: None, cards }));
         let Ok(hwnd) = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             class, &title, WS_POPUP, monitor.x, monitor.y, monitor.w, monitor.h,
@@ -191,13 +184,11 @@ fn paint(dc: HDC, area: RECT, d: &Display) {
     let button_size = home.right - home.left;
     rounded(dc, home, button_size / 2, 0x242424);
     label(dc, home, "⌂", button_size * 3 / 5, 600, 0xf2f2f2);
-    if let Some(cards) = &d.cards {
-        let middle = w / 2;
-        let half_gap = (w as f32 * 0.0076).round() as i32;
-        let top = h * 43 / 100;
-        cards.blit(dc, middle - half_gap - cards.width, top, &cards.weather);
-        cards.blit(dc, middle + half_gap, top, &cards.calendar);
-    }
+    let middle = w / 2;
+    let half_gap = (w as f32 * 0.0076).round() as i32;
+    let top = h * 43 / 100;
+    d.cards.blit(dc, middle - half_gap - d.cards.width, top, &d.cards.weather);
+    d.cards.blit(dc, middle + half_gap, top, &d.cards.calendar);
     let digits = |minute| {
         let minute = minutes(minute * 60);
         [format!("{:02}", minute / 60), format!("{:02}", minute % 60)]
@@ -205,14 +196,10 @@ fn paint(dc: HDC, area: RECT, d: &Display) {
     let now = digits(d.minute);
     let previous = digits(d.previous);
     let progress = d.changed.map_or(1.0, |at| (at.elapsed().as_secs_f32() / 0.36).min(1.0));
-    let (width, height, gap, y) = if d.mode == Mode::Dashboard {
-        let gap = (w as f32 * 0.0152).round() as i32;
-        let height = h * 27 / 100;
-        ((w * 31 / 100 - gap) / 2, height, gap, h * 11 / 100)
-    } else {
-        let height = (h * 57 / 100).min(w * 42 / 100);
-        (height * 97 / 100, height, height / 14, (h - height) / 2)
-    };
+    let gap = half_gap * 2;
+    let height = h * 27 / 100;
+    let width = (w * 31 / 100 - gap) / 2;
+    let y = h * 11 / 100;
     for i in 0..2 {
         let x = (w - width * 2 - gap) / 2 + i as i32 * (width + gap);
         let r = bounds(x, y, width, height);
